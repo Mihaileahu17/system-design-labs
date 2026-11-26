@@ -11,7 +11,7 @@
 | 1 | Definește produsul inițial | [lab-1](./lab-1/) |
 | 2 | Cuantifică citirile Dashboard-ului | [lab-2](./lab-2/) |
 | 3 | Desenează limita Dashboard-ului | [lab-3](./lab-3/) |
-| 4 | — | lab-4 |
+| 4 | Scalează traseul de citire al Dashboard-ului | [lab-4](./lab-4/) |
 | 5 | — | lab-5 |
 | 6 | — | lab-6 |
 | 7 | — | lab-7 |
