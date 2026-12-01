@@ -1,0 +1,1947 @@
+openapi: 3.1.0
+info:
+  title: Personal Investment Dashboard API
+  description: "\nRead-only market data and a private Watchlist for authenticated Users.\n\n* **Auth:** every operation needs\
+    \ `Authorization: Bearer <access-token>`. The owner of\n  private data is the token subject (`sub`); it is never accepted\
+    \ from the client.\n* **Versioning:** major version in the path (`/v1`). Adding optional response fields or\n  new enum\
+    \ values is compatible; clients must ignore unknown fields and treat an unknown\n  `freshness` like `unavailable`.\n*\
+    \ **Money:** decimal strings plus `currency`. A missing price is `null`, never `0.00`.\n* **Freshness:** derived from\
+    \ `providerTime`, not from when the response was cached.\n* **Rate limits:** `429` with `Retry-After`; the client waits\
+    \ at least that long.\n* **Status:** all handlers are Lab 5 stubs and return `501 not_implemented`.\n"
+  version: 1.0.0
+servers:
+- url: https://api.dashboard.example
+  description: Production (example)
+paths:
+  /v1/market/overview:
+    get:
+      tags:
+      - Market data
+      summary: General market overview for the current or last session
+      operationId: getMarketOverview
+      responses:
+        '200':
+          description: Market overview
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MarketOverview'
+              examples:
+                open:
+                  summary: Session open
+                  value:
+                    marketStatus: open
+                    sessionDate: '2026-11-25'
+                    opensAt: '2026-11-25T14:30:00Z'
+                    closesAt: '2026-11-25T21:00:00Z'
+                    stockCount: 5612
+                    advancers: 3120
+                    decliners: 2204
+                    unchanged: 251
+                    unavailable: 37
+                    lastPriceUpdateAt: '2026-11-25T14:47:00Z'
+        '401':
+          description: Authentication missing, invalid or expired
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error:
+                  code: authentication_required
+                  message: Sign in to continue
+        '429':
+          description: Too many requests for this User; wait Retry-After seconds
+          headers:
+            Retry-After:
+              description: Seconds the client must wait before retrying
+              schema:
+                type: integer
+                example: 5
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error:
+                  code: rate_limited
+                  message: Too many requests, retry after 5 seconds
+        '503':
+          description: The operation cannot be completed now
+          headers:
+            Retry-After:
+              description: Seconds the client must wait before retrying
+              schema:
+                type: integer
+                example: 5
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error:
+                  code: service_unavailable
+                  message: Data is temporarily unavailable, retry
+      security:
+      - bearerAuth: []
+  /v1/stocks/trending:
+    get:
+      tags:
+      - Market data
+      summary: 'Trending Stocks: largest absolute changePercent in the session'
+      description: 'Ranking: active Stocks with freshness `delayed` (in session) or `at_close` (outside it) and dayVolume
+        >= 100,000, ordered by |changePercent| desc, then dayVolume desc, then symbol asc. Top-N list, no pagination.'
+      operationId: listTrendingStocks
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 25
+          minimum: 1
+          description: Number of Stocks
+          default: 10
+          title: Limit
+        description: Number of Stocks
+      responses:
+        '200':
+          description: Ranked Stocks
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TrendingList'
+              examples:
+                top3:
+                  summary: limit=3
+                  value:
+                    sessionDate: '2026-11-25'
+                    stocks:
+                    - rank: 1
+                      symbol: NVDA
+                      name: NVIDIA Corporation
+                      exchange: NASDAQ
+                      securityType: common_stock
+                      sector: information_technology
+                      quote:
+                        price: '141.06'
+                        currency: USD
+                        providerTime: '2026-11-25T14:47:00Z'
+                        freshness: delayed
+                        ageSeconds: 900
+                        previousClose: '135.20'
+                        change: '5.86'
+                        changePercent: '4.33'
+                      dayVolume: 96310442
+                    - rank: 2
+                      symbol: AMD
+                      name: Advanced Micro Devices, Inc.
+                      exchange: NASDAQ
+                      securityType: common_stock
+                      sector: information_technology
+                      quote: &id002
+                        price: '131.77'
+                        currency: USD
+                        providerTime: '2026-11-25T14:47:00Z'
+                        freshness: delayed
+                        ageSeconds: 900
+                        previousClose: '137.45'
+                        change: '-5.68'
+                        changePercent: '-4.13'
+                      dayVolume: 41877015
+                    - rank: 3
+                      symbol: AAPL
+                      name: Apple Inc.
+                      exchange: NASDAQ
+                      securityType: common_stock
+                      sector: information_technology
+                      quote: &id001
+                        price: '227.48'
+                        currency: USD
+                        providerTime: '2026-11-25T14:47:00Z'
+                        freshness: delayed
+                        ageSeconds: 900
+                        previousClose: '224.10'
+                        change: '3.38'
+                        changePercent: '1.51'
+                      dayVolume: 48210334
+                empty:
+                  summary: No Stock qualifies yet (e.g. 09:30 ET)
+                  value:
+                    sessionDate: '2026-11-25'
+                    stocks: []
+        '400':
+          description: Invalid limit
+          content:
+            application/json:
+              example:
+                error:
+                  code: invalid_limit
+                  message: limit must be between 1 and 25
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Authentication missing, invalid or expired
+          content:
+            application/json:
+              example:
+                error:
+                  code: authentication_required
+                  message: Sign in to continue
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          description: Too many requests for this User; wait Retry-After seconds
+          content:
+            application/json:
+              example:
+                error:
+                  code: rate_limited
+                  message: Too many requests, retry after 5 seconds
+              schema:
+                $ref: '#/components/schemas/Error'
+          headers:
+            Retry-After:
+              description: Seconds the client must wait before retrying
+              schema:
+                type: integer
+                example: 5
+        '503':
+          description: The operation cannot be completed now
+          content:
+            application/json:
+              example:
+                error:
+                  code: service_unavailable
+                  message: Data is temporarily unavailable, retry
+              schema:
+                $ref: '#/components/schemas/Error'
+          headers:
+            Retry-After:
+              description: Seconds the client must wait before retrying
+              schema:
+                type: integer
+                example: 5
+  /v1/stocks:
+    get:
+      tags:
+      - Market data
+      summary: Filter and search active Stocks
+      description: 'Filters are applied before the page limit. Without `query`: ordered by symbol asc. With `query`: exact
+        symbol, then symbol prefix, then name match; symbol asc inside each group. `cursor` is valid only with the same query
+        and filters that produced it.'
+      operationId: listStocks
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: query
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+            minLength: 1
+            maxLength: 40
+            pattern: ^[A-Za-z0-9 .&'-]+$
+          - type: 'null'
+          description: Name or symbol text, case-insensitive
+          title: Query
+        description: Name or symbol text, case-insensitive
+      - name: exchange
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - $ref: '#/components/schemas/Exchange'
+          - type: 'null'
+          title: Exchange
+      - name: sector
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - $ref: '#/components/schemas/Sector'
+          - type: 'null'
+          title: Sector
+      - name: securityType
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - $ref: '#/components/schemas/SecurityType'
+          - type: 'null'
+          title: Securitytype
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 100
+          minimum: 1
+          default: 20
+          title: Limit
+      - name: cursor
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+            maxLength: 200
+          - type: 'null'
+          description: nextCursor from the previous page
+          title: Cursor
+        description: nextCursor from the previous page
+      responses:
+        '200':
+          description: A page of matching Stocks
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StockList'
+              examples:
+                filtered:
+                  summary: sector=information_technology&exchange=NASDAQ&limit=2
+                  value:
+                    stocks:
+                    - symbol: AAPL
+                      name: Apple Inc.
+                      exchange: NASDAQ
+                      securityType: common_stock
+                      sector: information_technology
+                      quote: *id001
+                    - symbol: AMD
+                      name: Advanced Micro Devices, Inc.
+                      exchange: NASDAQ
+                      securityType: common_stock
+                      sector: information_technology
+                      quote: *id002
+                    nextCursor: eyJhZnRlciI6IkFNRCIsImYiOiJlNGQ5In0
+                search:
+                  summary: query=micro&limit=20
+                  value:
+                    stocks:
+                    - symbol: MSFT
+                      name: Microsoft Corporation
+                      exchange: NASDAQ
+                      securityType: common_stock
+                      sector: information_technology
+                      quote: &id004
+                        price: '418.92'
+                        currency: USD
+                        providerTime: '2026-11-25T14:47:00Z'
+                        freshness: delayed
+                        ageSeconds: 900
+                        previousClose: '421.30'
+                        change: '-2.38'
+                        changePercent: '-0.56'
+                    nextCursor: null
+                empty:
+                  summary: Valid filters, no match
+                  value:
+                    stocks: []
+                    nextCursor: null
+        '400':
+          description: Invalid query, filter, limit or cursor
+          content:
+            application/json:
+              example:
+                error:
+                  code: invalid_cursor
+                  message: cursor does not match the current filters
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Authentication missing, invalid or expired
+          content:
+            application/json:
+              example:
+                error:
+                  code: authentication_required
+                  message: Sign in to continue
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          description: Too many requests for this User; wait Retry-After seconds
+          content:
+            application/json:
+              example:
+                error:
+                  code: rate_limited
+                  message: Too many requests, retry after 5 seconds
+              schema:
+                $ref: '#/components/schemas/Error'
+          headers:
+            Retry-After:
+              description: Seconds the client must wait before retrying
+              schema:
+                type: integer
+                example: 5
+        '503':
+          description: The operation cannot be completed now
+          content:
+            application/json:
+              example:
+                error:
+                  code: service_unavailable
+                  message: Data is temporarily unavailable, retry
+              schema:
+                $ref: '#/components/schemas/Error'
+          headers:
+            Retry-After:
+              description: Seconds the client must wait before retrying
+              schema:
+                type: integer
+                example: 5
+  /v1/stocks/{symbol}:
+    get:
+      tags:
+      - Market data
+      summary: Stock details with the latest accepted price
+      description: Returns delisted Stocks too (active=false) so a Watchlist can explain them.
+      operationId: getStock
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: symbol
+        in: path
+        required: true
+        schema:
+          type: string
+          pattern: ^[A-Z]{1,5}(\.[A-Z]{1,2})?$
+          description: Stock symbol, uppercase
+          title: Symbol
+        description: Stock symbol, uppercase
+        examples:
+          AAPL:
+            value: AAPL
+      responses:
+        '200':
+          description: Stock details
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StockDetail'
+              examples:
+                aapl:
+                  summary: AAPL in session
+                  value:
+                    symbol: AAPL
+                    name: Apple Inc.
+                    exchange: NASDAQ
+                    securityType: common_stock
+                    sector: information_technology
+                    quote: *id001
+                    currency: USD
+                    active: true
+                    delistedOn: null
+                    dayOpen: '225.02'
+                    dayHigh: '228.10'
+                    dayLow: '224.85'
+                    dayVolume: 48210334
+        '400':
+          description: Invalid input
+          content:
+            application/json:
+              example:
+                error:
+                  code: invalid_symbol
+                  message: symbol must be 1-5 uppercase letters, optionally followed by .A-.ZZ
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Authentication missing, invalid or expired
+          content:
+            application/json:
+              example:
+                error:
+                  code: authentication_required
+                  message: Sign in to continue
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Unknown symbol
+          content:
+            application/json:
+              example:
+                error:
+                  code: stock_not_found
+                  message: No Stock with symbol ZZZZ
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          description: Too many requests for this User; wait Retry-After seconds
+          content:
+            application/json:
+              example:
+                error:
+                  code: rate_limited
+                  message: Too many requests, retry after 5 seconds
+              schema:
+                $ref: '#/components/schemas/Error'
+          headers:
+            Retry-After:
+              description: Seconds the client must wait before retrying
+              schema:
+                type: integer
+                example: 5
+        '503':
+          description: The operation cannot be completed now
+          content:
+            application/json:
+              example:
+                error:
+                  code: service_unavailable
+                  message: Data is temporarily unavailable, retry
+              schema:
+                $ref: '#/components/schemas/Error'
+          headers:
+            Retry-After:
+              description: Seconds the client must wait before retrying
+              schema:
+                type: integer
+                example: 5
+  /v1/stocks/{symbol}/price:
+    get:
+      tags:
+      - Market data
+      summary: Latest accepted price (polled once per second by the Stock page)
+      operationId: getStockPrice
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: symbol
+        in: path
+        required: true
+        schema:
+          type: string
+          pattern: ^[A-Z]{1,5}(\.[A-Z]{1,2})?$
+          description: Stock symbol, uppercase
+          title: Symbol
+        description: Stock symbol, uppercase
+        examples:
+          AAPL:
+            value: AAPL
+      responses:
+        '200':
+          description: Latest price with derived freshness
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PriceQuote'
+              examples:
+                delayed:
+                  summary: Normal ~15 min delay
+                  value: *id001
+                stale:
+                  summary: '20-60 min old: show warning'
+                  value: &id003
+                    price: '338.12'
+                    currency: USD
+                    providerTime: '2026-11-25T14:20:00Z'
+                    freshness: stale
+                    ageSeconds: 2520
+                    previousClose: '344.80'
+                    change: '-6.68'
+                    changePercent: '-1.94'
+                unavailable:
+                  summary: 'Older than 60 min: price is null'
+                  value:
+                    price: null
+                    currency: USD
+                    providerTime: '2026-11-25T13:40:00Z'
+                    freshness: unavailable
+                    ageSeconds: 4920
+                    previousClose: '224.10'
+                    change: null
+                    changePercent: null
+        '400':
+          description: Invalid input
+          content:
+            application/json:
+              example:
+                error:
+                  code: invalid_symbol
+                  message: symbol must be 1-5 uppercase letters, optionally followed by .A-.ZZ
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Authentication missing, invalid or expired
+          content:
+            application/json:
+              example:
+                error:
+                  code: authentication_required
+                  message: Sign in to continue
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Unknown symbol
+          content:
+            application/json:
+              example:
+                error:
+                  code: stock_not_found
+                  message: No Stock with symbol ZZZZ
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          description: Too many requests for this User; wait Retry-After seconds
+          content:
+            application/json:
+              example:
+                error:
+                  code: rate_limited
+                  message: Too many requests, retry after 5 seconds
+              schema:
+                $ref: '#/components/schemas/Error'
+          headers:
+            Retry-After:
+              description: Seconds the client must wait before retrying
+              schema:
+                type: integer
+                example: 5
+        '503':
+          description: Price store unreachable
+          content:
+            application/json:
+              example:
+                error:
+                  code: price_temporarily_unavailable
+                  message: Price temporarily unavailable, retry
+              schema:
+                $ref: '#/components/schemas/Error'
+          headers:
+            Retry-After:
+              description: Seconds the client must wait before retrying
+              schema:
+                type: integer
+                example: 5
+  /v1/stocks/{symbol}/history:
+    get:
+      tags:
+      - Market data
+      summary: Daily price history, split-adjusted
+      operationId: getStockHistory
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: symbol
+        in: path
+        required: true
+        schema:
+          type: string
+          pattern: ^[A-Z]{1,5}(\.[A-Z]{1,2})?$
+          description: Stock symbol, uppercase
+          title: Symbol
+        description: Stock symbol, uppercase
+        examples:
+          AAPL:
+            value: AAPL
+      - name: range
+        in: query
+        required: false
+        schema:
+          $ref: '#/components/schemas/HistoryRange'
+          description: Period ending at the last completed session
+          default: 1y
+        description: Period ending at the last completed session
+      responses:
+        '200':
+          description: Daily bars, oldest first
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PriceHistory'
+              examples:
+                oneYear:
+                  summary: range=1y (shortened)
+                  value:
+                    symbol: AAPL
+                    range: 1y
+                    interval: 1d
+                    splitAdjusted: true
+                    lastBarDate: '2026-11-24'
+                    bars:
+                    - sessionDate: '2025-11-25'
+                      open: '176.20'
+                      high: '178.05'
+                      low: '175.60'
+                      close: '177.84'
+                      volume: 54210911
+                    - sessionDate: '2025-11-26'
+                      open: '177.90'
+                      high: '179.30'
+                      low: '177.10'
+                      close: '178.65'
+                      volume: 47120530
+                    - sessionDate: '2026-11-24'
+                      open: '223.40'
+                      high: '225.00'
+                      low: '222.95'
+                      close: '224.10'
+                      volume: 51873220
+                empty:
+                  summary: Listed today, no completed session
+                  value:
+                    symbol: NEWC
+                    range: 1y
+                    interval: 1d
+                    splitAdjusted: true
+                    lastBarDate: null
+                    bars: []
+        '400':
+          description: Invalid symbol or range
+          content:
+            application/json:
+              example:
+                error:
+                  code: invalid_range
+                  message: range must be one of 3m, 6m, 1y, 5y
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Authentication missing, invalid or expired
+          content:
+            application/json:
+              example:
+                error:
+                  code: authentication_required
+                  message: Sign in to continue
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Unknown symbol
+          content:
+            application/json:
+              example:
+                error:
+                  code: stock_not_found
+                  message: No Stock with symbol ZZZZ
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          description: Too many requests for this User; wait Retry-After seconds
+          content:
+            application/json:
+              example:
+                error:
+                  code: rate_limited
+                  message: Too many requests, retry after 5 seconds
+              schema:
+                $ref: '#/components/schemas/Error'
+          headers:
+            Retry-After:
+              description: Seconds the client must wait before retrying
+              schema:
+                type: integer
+                example: 5
+        '503':
+          description: The operation cannot be completed now
+          content:
+            application/json:
+              example:
+                error:
+                  code: service_unavailable
+                  message: Data is temporarily unavailable, retry
+              schema:
+                $ref: '#/components/schemas/Error'
+          headers:
+            Retry-After:
+              description: Seconds the client must wait before retrying
+              schema:
+                type: integer
+                example: 5
+  /v1/watchlists:
+    get:
+      tags:
+      - Watchlist
+      summary: Watchlists owned by the authenticated User
+      description: Owner = token subject. Ordered by createdAt asc, watchlistId breaks ties.
+      operationId: listMyWatchlists
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 50
+          minimum: 1
+          default: 20
+          title: Limit
+      - name: cursor
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+            maxLength: 200
+          - type: 'null'
+          title: Cursor
+      responses:
+        '200':
+          description: The User's Watchlists
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WatchlistList'
+              examples:
+                one:
+                  summary: One Watchlist
+                  value:
+                    watchlists:
+                    - watchlistId: 5b0c7e1a-8f2d-4c55-9a61-2f0d4b9e7c31
+                      name: My Watchlist
+                      itemCount: 2
+                      createdAt: '2026-10-02T08:15:00Z'
+                    nextCursor: null
+                empty:
+                  summary: No Watchlist yet
+                  value:
+                    watchlists: []
+                    nextCursor: null
+        '400':
+          description: Invalid limit or cursor
+          content:
+            application/json:
+              example:
+                error:
+                  code: invalid_limit
+                  message: limit must be between 1 and 50
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Authentication missing, invalid or expired
+          content:
+            application/json:
+              example:
+                error:
+                  code: authentication_required
+                  message: Sign in to continue
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          description: Too many requests for this User; wait Retry-After seconds
+          content:
+            application/json:
+              example:
+                error:
+                  code: rate_limited
+                  message: Too many requests, retry after 5 seconds
+              schema:
+                $ref: '#/components/schemas/Error'
+          headers:
+            Retry-After:
+              description: Seconds the client must wait before retrying
+              schema:
+                type: integer
+                example: 5
+        '503':
+          description: The operation cannot be completed now
+          content:
+            application/json:
+              example:
+                error:
+                  code: service_unavailable
+                  message: Data is temporarily unavailable, retry
+              schema:
+                $ref: '#/components/schemas/Error'
+          headers:
+            Retry-After:
+              description: Seconds the client must wait before retrying
+              schema:
+                type: integer
+                example: 5
+  /v1/watchlists/{watchlistId}:
+    get:
+      tags:
+      - Watchlist
+      summary: Read one private Watchlist with prices
+      description: Read from the write leader (read-your-writes, Lab 4). Same 404 for missing and not owned.
+      operationId: getWatchlist
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: watchlistId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          description: Watchlist ID (UUID)
+          title: Watchlistid
+        description: Watchlist ID (UUID)
+        examples:
+          mine:
+            value: 5b0c7e1a-8f2d-4c55-9a61-2f0d4b9e7c31
+      responses:
+        '200':
+          description: Watchlist
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Watchlist'
+              examples:
+                withItems:
+                  summary: Two Stocks
+                  value:
+                    watchlistId: 5b0c7e1a-8f2d-4c55-9a61-2f0d4b9e7c31
+                    name: My Watchlist
+                    itemCount: 2
+                    createdAt: '2026-10-02T08:15:00Z'
+                    items:
+                    - symbol: TSLA
+                      name: Tesla, Inc.
+                      active: true
+                      delistedOn: null
+                      addedAt: '2026-11-20T16:40:05Z'
+                      quote: *id003
+                    - symbol: AAPL
+                      name: Apple Inc.
+                      active: true
+                      delistedOn: null
+                      addedAt: '2026-10-02T08:16:44Z'
+                      quote: *id001
+                empty:
+                  summary: No Stocks yet
+                  value:
+                    watchlistId: 5b0c7e1a-8f2d-4c55-9a61-2f0d4b9e7c31
+                    name: My Watchlist
+                    itemCount: 0
+                    createdAt: '2026-10-02T08:15:00Z'
+                    items: []
+        '400':
+          description: Invalid watchlistId
+          content:
+            application/json:
+              example:
+                error:
+                  code: invalid_watchlist_id
+                  message: watchlistId must be a UUID
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Authentication missing, invalid or expired
+          content:
+            application/json:
+              example:
+                error:
+                  code: authentication_required
+                  message: Sign in to continue
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: No Watchlist visible to this User (missing or owned by someone else)
+          content:
+            application/json:
+              example:
+                error:
+                  code: watchlist_not_found
+                  message: Watchlist not found
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          description: Too many requests for this User; wait Retry-After seconds
+          content:
+            application/json:
+              example:
+                error:
+                  code: rate_limited
+                  message: Too many requests, retry after 5 seconds
+              schema:
+                $ref: '#/components/schemas/Error'
+          headers:
+            Retry-After:
+              description: Seconds the client must wait before retrying
+              schema:
+                type: integer
+                example: 5
+        '503':
+          description: The operation cannot be completed now
+          content:
+            application/json:
+              example:
+                error:
+                  code: service_unavailable
+                  message: Data is temporarily unavailable, retry
+              schema:
+                $ref: '#/components/schemas/Error'
+          headers:
+            Retry-After:
+              description: Seconds the client must wait before retrying
+              schema:
+                type: integer
+                example: 5
+  /v1/watchlists/{watchlistId}/items:
+    post:
+      tags:
+      - Watchlist
+      summary: Add a Stock to a private Watchlist (idempotent)
+      description: 201 when the Stock was added, 200 when it was already in the Watchlist (same body, original addedAt). Safe
+        to retry after a lost response. Success is returned only after the write is confirmed.
+      operationId: addWatchlistItem
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: watchlistId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          description: Watchlist ID (UUID)
+          title: Watchlistid
+        description: Watchlist ID (UUID)
+        examples:
+          mine:
+            value: 5b0c7e1a-8f2d-4c55-9a61-2f0d4b9e7c31
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AddWatchlistItem'
+      responses:
+        '201':
+          description: Added
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WatchlistItem'
+              examples:
+                added:
+                  summary: MSFT added
+                  value: &id005
+                    symbol: MSFT
+                    name: Microsoft Corporation
+                    active: true
+                    delistedOn: null
+                    addedAt: '2026-11-25T15:03:12Z'
+                    quote: *id004
+          headers:
+            Location:
+              description: URL of the Watchlist
+              schema:
+                type: string
+        '200':
+          description: Already present, nothing changed
+          content:
+            application/json:
+              examples:
+                present:
+                  summary: MSFT already there
+                  value: *id005
+              schema:
+                $ref: '#/components/schemas/WatchlistItem'
+        '400':
+          description: Invalid body or watchlistId
+          content:
+            application/json:
+              example:
+                error:
+                  code: unknown_field
+                  message: 'body.addedAt: Extra inputs are not permitted'
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Authentication missing, invalid or expired
+          content:
+            application/json:
+              example:
+                error:
+                  code: authentication_required
+                  message: Sign in to continue
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: No Watchlist visible to this User (missing or owned by someone else)
+          content:
+            application/json:
+              example:
+                error:
+                  code: watchlist_not_found
+                  message: Watchlist not found
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          description: stock_not_supported (unknown or inactive Stock) or watchlist_full (50 items)
+          content:
+            application/json:
+              example:
+                error:
+                  code: stock_not_supported
+                  message: MSFT is not an active supported Stock
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          description: Too many requests for this User; wait Retry-After seconds
+          content:
+            application/json:
+              example:
+                error:
+                  code: rate_limited
+                  message: Too many requests, retry after 5 seconds
+              schema:
+                $ref: '#/components/schemas/Error'
+          headers:
+            Retry-After:
+              description: Seconds the client must wait before retrying
+              schema:
+                type: integer
+                example: 5
+        '503':
+          description: Write not confirmed; retry is safe
+          content:
+            application/json:
+              example:
+                error:
+                  code: change_not_confirmed
+                  message: The change could not be confirmed, retry
+              schema:
+                $ref: '#/components/schemas/Error'
+          headers:
+            Retry-After:
+              description: Seconds the client must wait before retrying
+              schema:
+                type: integer
+                example: 5
+  /v1/watchlists/{watchlistId}/items/{symbol}:
+    delete:
+      tags:
+      - Watchlist
+      summary: Remove a Stock from a private Watchlist (idempotent)
+      description: 204 also when the Stock was not in the Watchlist. 404 only when the Watchlist is not visible to this User.
+      operationId: removeWatchlistItem
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: watchlistId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          description: Watchlist ID (UUID)
+          title: Watchlistid
+        description: Watchlist ID (UUID)
+        examples:
+          mine:
+            value: 5b0c7e1a-8f2d-4c55-9a61-2f0d4b9e7c31
+      - name: symbol
+        in: path
+        required: true
+        schema:
+          type: string
+          pattern: ^[A-Z]{1,5}(\.[A-Z]{1,2})?$
+          description: Stock symbol, uppercase
+          title: Symbol
+        description: Stock symbol, uppercase
+        examples:
+          AAPL:
+            value: AAPL
+      responses:
+        '204':
+          description: Successful Response
+        '400':
+          description: Invalid input
+          content:
+            application/json:
+              example:
+                error:
+                  code: invalid_symbol
+                  message: symbol must be 1-5 uppercase letters, optionally followed by .A-.ZZ
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Authentication missing, invalid or expired
+          content:
+            application/json:
+              example:
+                error:
+                  code: authentication_required
+                  message: Sign in to continue
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: No Watchlist visible to this User (missing or owned by someone else)
+          content:
+            application/json:
+              example:
+                error:
+                  code: watchlist_not_found
+                  message: Watchlist not found
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          description: Too many requests for this User; wait Retry-After seconds
+          content:
+            application/json:
+              example:
+                error:
+                  code: rate_limited
+                  message: Too many requests, retry after 5 seconds
+              schema:
+                $ref: '#/components/schemas/Error'
+          headers:
+            Retry-After:
+              description: Seconds the client must wait before retrying
+              schema:
+                type: integer
+                example: 5
+        '503':
+          description: Write not confirmed; retry is safe
+          content:
+            application/json:
+              example:
+                error:
+                  code: change_not_confirmed
+                  message: The change could not be confirmed, retry
+              schema:
+                $ref: '#/components/schemas/Error'
+          headers:
+            Retry-After:
+              description: Seconds the client must wait before retrying
+              schema:
+                type: integer
+                example: 5
+components:
+  schemas:
+    AddWatchlistItem:
+      properties:
+        symbol:
+          type: string
+          pattern: ^[A-Z]{1,5}(\.[A-Z]{1,2})?$
+          title: Symbol
+          description: Symbol of an active supported Stock
+          examples:
+          - MSFT
+      additionalProperties: false
+      type: object
+      required:
+      - symbol
+      title: AddWatchlistItem
+      description: Only the Stock is client input. watchlistId comes from the path, the owner from the token, addedAt from
+        the server.
+    DailyBar:
+      properties:
+        sessionDate:
+          type: string
+          format: date
+          title: Sessiondate
+          examples:
+          - '2026-11-24'
+        open:
+          type: string
+          pattern: ^-?\d+\.\d{2,4}$
+          title: Open
+          examples:
+          - '223.40'
+        high:
+          type: string
+          pattern: ^-?\d+\.\d{2,4}$
+          title: High
+          examples:
+          - '225.00'
+        low:
+          type: string
+          pattern: ^-?\d+\.\d{2,4}$
+          title: Low
+          examples:
+          - '222.95'
+        close:
+          type: string
+          pattern: ^-?\d+\.\d{2,4}$
+          title: Close
+          examples:
+          - '224.10'
+        volume:
+          type: integer
+          minimum: 0.0
+          title: Volume
+          examples:
+          - 51873220
+      type: object
+      required:
+      - sessionDate
+      - open
+      - high
+      - low
+      - close
+      - volume
+      title: DailyBar
+    Error:
+      properties:
+        error:
+          $ref: '#/components/schemas/ErrorBody'
+      type: object
+      required:
+      - error
+      title: Error
+      description: The single error structure used by every operation.
+    ErrorBody:
+      properties:
+        code:
+          type: string
+          title: Code
+          description: Stable machine-readable code
+          examples:
+          - invalid_symbol
+        message:
+          type: string
+          title: Message
+          description: Human-readable explanation
+          examples:
+          - symbol must be 1-5 uppercase letters, optionally followed by .A-.ZZ
+      type: object
+      required:
+      - code
+      - message
+      title: ErrorBody
+    Exchange:
+      type: string
+      enum:
+      - NASDAQ
+      - NYSE
+      - NYSE_AMERICAN
+      title: Exchange
+    Freshness:
+      type: string
+      enum:
+      - delayed
+      - stale
+      - unavailable
+      - at_close
+      title: Freshness
+      description: 'Derived at response time from providerTime, the current time and the trading calendar.
+
+
+        Clients must treat an unknown value like `unavailable`.'
+    HistoryRange:
+      type: string
+      enum:
+      - 3m
+      - 6m
+      - 1y
+      - 5y
+      title: HistoryRange
+    MarketOverview:
+      properties:
+        marketStatus:
+          $ref: '#/components/schemas/MarketStatus'
+          examples:
+          - open
+        sessionDate:
+          type: string
+          format: date
+          title: Sessiondate
+          description: Current session if open, otherwise the last completed one
+          examples:
+          - '2026-11-25'
+        opensAt:
+          type: string
+          format: date-time
+          title: Opensat
+          examples:
+          - '2026-11-25T14:30:00Z'
+        closesAt:
+          type: string
+          format: date-time
+          title: Closesat
+          description: Early-close days have an earlier value
+          examples:
+          - '2026-11-25T21:00:00Z'
+        stockCount:
+          type: integer
+          minimum: 0.0
+          title: Stockcount
+          description: 'Derived: active supported Stocks'
+          examples:
+          - 5612
+        advancers:
+          type: integer
+          minimum: 0.0
+          title: Advancers
+          description: 'Derived: Stocks with change > 0 and a usable price'
+          examples:
+          - 3120
+        decliners:
+          type: integer
+          minimum: 0.0
+          title: Decliners
+          description: 'Derived: Stocks with change < 0 and a usable price'
+          examples:
+          - 2204
+        unchanged:
+          type: integer
+          minimum: 0.0
+          title: Unchanged
+          description: 'Derived: Stocks with change = 0 and a usable price'
+          examples:
+          - 251
+        unavailable:
+          type: integer
+          minimum: 0.0
+          title: Unavailable
+          description: 'Derived: Stocks whose freshness is `unavailable`'
+          examples:
+          - 37
+        lastPriceUpdateAt:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+          title: Lastpriceupdateat
+          description: 'Derived: newest providerTime among accepted prices; null if none'
+          examples:
+          - '2026-11-25T14:47:00Z'
+      type: object
+      required:
+      - marketStatus
+      - sessionDate
+      - opensAt
+      - closesAt
+      - stockCount
+      - advancers
+      - decliners
+      - unchanged
+      - unavailable
+      - lastPriceUpdateAt
+      title: MarketOverview
+    MarketStatus:
+      type: string
+      enum:
+      - open
+      - closed
+      title: MarketStatus
+    PriceHistory:
+      properties:
+        symbol:
+          type: string
+          pattern: ^[A-Z]{1,5}(\.[A-Z]{1,2})?$
+          title: Symbol
+          examples:
+          - AAPL
+        range:
+          $ref: '#/components/schemas/HistoryRange'
+          examples:
+          - 1y
+        interval:
+          type: string
+          title: Interval
+          description: Always `1d` in v1
+          examples:
+          - 1d
+        splitAdjusted:
+          type: boolean
+          title: Splitadjusted
+          description: 'Derived: prices and volumes adjusted with accepted Splits'
+          examples:
+          - true
+        lastBarDate:
+          anyOf:
+          - type: string
+            format: date
+          - type: 'null'
+          title: Lastbardate
+          description: 'Derived: newest sessionDate in bars; null when bars is empty'
+          examples:
+          - '2026-11-24'
+        bars:
+          items:
+            $ref: '#/components/schemas/DailyBar'
+          type: array
+          title: Bars
+          description: Oldest first. At most 1,260 bars (5y); no pagination
+      type: object
+      required:
+      - symbol
+      - range
+      - interval
+      - splitAdjusted
+      - lastBarDate
+      - bars
+      title: PriceHistory
+    PriceQuote:
+      properties:
+        price:
+          anyOf:
+          - type: string
+            pattern: ^-?\d+\.\d{2,4}$
+          - type: 'null'
+          title: Price
+          description: Last accepted price. null when no accepted price exists or freshness is `unavailable`; never 0.00 as
+            a placeholder
+          examples:
+          - '227.48'
+        currency:
+          type: string
+          title: Currency
+          description: ISO 4217 code; always USD in v1
+          examples:
+          - USD
+        providerTime:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+          title: Providertime
+          description: Time the Market Data Provider assigned to the price (not the time Dashboard received or cached it).
+            null when no price was ever accepted
+          examples:
+          - '2026-11-25T14:47:00Z'
+        freshness:
+          $ref: '#/components/schemas/Freshness'
+          description: Derived from providerTime and the trading calendar
+          examples:
+          - delayed
+        ageSeconds:
+          anyOf:
+          - type: integer
+            minimum: 0.0
+          - type: 'null'
+          title: Ageseconds
+          description: 'Derived: now - providerTime, in seconds. null when providerTime is null'
+          examples:
+          - 900
+        previousClose:
+          anyOf:
+          - type: string
+            pattern: ^-?\d+\.\d{2,4}$
+          - type: 'null'
+          title: Previousclose
+          description: Close of the previous trading session (from DailyBar). null if that bar is missing
+          examples:
+          - '224.10'
+        change:
+          anyOf:
+          - type: string
+            pattern: ^-?\d+\.\d{2,4}$
+          - type: 'null'
+          title: Change
+          description: 'Derived: price - previousClose. null if either is null'
+          examples:
+          - '3.38'
+        changePercent:
+          anyOf:
+          - type: string
+            pattern: ^-?\d+\.\d{2,4}$
+          - type: 'null'
+          title: Changepercent
+          description: 'Derived: change / previousClose x 100, 2 decimals. null if either is null'
+          examples:
+          - '1.51'
+      type: object
+      required:
+      - price
+      - currency
+      - providerTime
+      - freshness
+      - ageSeconds
+      - previousClose
+      - change
+      - changePercent
+      title: PriceQuote
+      description: Latest accepted price for one Stock, with derived freshness and change.
+    Sector:
+      type: string
+      enum:
+      - communication_services
+      - consumer_discretionary
+      - consumer_staples
+      - energy
+      - financials
+      - health_care
+      - industrials
+      - information_technology
+      - materials
+      - real_estate
+      - utilities
+      title: Sector
+      description: GICS sectors as returned by the Market Data Provider reference data.
+    SecurityType:
+      type: string
+      enum:
+      - common_stock
+      - adr
+      title: SecurityType
+    StockDetail:
+      properties:
+        symbol:
+          type: string
+          pattern: ^[A-Z]{1,5}(\.[A-Z]{1,2})?$
+          title: Symbol
+          examples:
+          - AAPL
+        name:
+          type: string
+          title: Name
+          examples:
+          - Apple Inc.
+        exchange:
+          $ref: '#/components/schemas/Exchange'
+          examples:
+          - NASDAQ
+        securityType:
+          $ref: '#/components/schemas/SecurityType'
+          examples:
+          - common_stock
+        sector:
+          anyOf:
+          - $ref: '#/components/schemas/Sector'
+          - type: 'null'
+          description: null when the provider has no sector (some ADRs)
+          examples:
+          - information_technology
+        quote:
+          $ref: '#/components/schemas/PriceQuote'
+        currency:
+          type: string
+          title: Currency
+          examples:
+          - USD
+        active:
+          type: boolean
+          title: Active
+          description: false for a delisted Stock still kept for 1 year
+          examples:
+          - true
+        delistedOn:
+          anyOf:
+          - type: string
+            format: date
+          - type: 'null'
+          title: Delistedon
+          description: null while active
+          examples:
+          - null
+        dayOpen:
+          anyOf:
+          - type: string
+            pattern: ^-?\d+\.\d{2,4}$
+          - type: 'null'
+          title: Dayopen
+          description: null before the first accepted price of the session
+          examples:
+          - '225.02'
+        dayHigh:
+          anyOf:
+          - type: string
+            pattern: ^-?\d+\.\d{2,4}$
+          - type: 'null'
+          title: Dayhigh
+          examples:
+          - '228.10'
+        dayLow:
+          anyOf:
+          - type: string
+            pattern: ^-?\d+\.\d{2,4}$
+          - type: 'null'
+          title: Daylow
+          examples:
+          - '224.85'
+        dayVolume:
+          anyOf:
+          - type: integer
+            minimum: 0.0
+          - type: 'null'
+          title: Dayvolume
+          examples:
+          - 48210334
+      type: object
+      required:
+      - symbol
+      - name
+      - exchange
+      - securityType
+      - sector
+      - quote
+      - currency
+      - active
+      - delistedOn
+      - dayOpen
+      - dayHigh
+      - dayLow
+      - dayVolume
+      title: StockDetail
+    StockList:
+      properties:
+        stocks:
+          items:
+            $ref: '#/components/schemas/StockSummary'
+          type: array
+          title: Stocks
+        nextCursor:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Nextcursor
+          description: Opaque token for the next page with the same filters; null at the end
+          examples:
+          - null
+      type: object
+      required:
+      - stocks
+      - nextCursor
+      title: StockList
+    StockSummary:
+      properties:
+        symbol:
+          type: string
+          pattern: ^[A-Z]{1,5}(\.[A-Z]{1,2})?$
+          title: Symbol
+          examples:
+          - AAPL
+        name:
+          type: string
+          title: Name
+          examples:
+          - Apple Inc.
+        exchange:
+          $ref: '#/components/schemas/Exchange'
+          examples:
+          - NASDAQ
+        securityType:
+          $ref: '#/components/schemas/SecurityType'
+          examples:
+          - common_stock
+        sector:
+          anyOf:
+          - $ref: '#/components/schemas/Sector'
+          - type: 'null'
+          description: null when the provider has no sector (some ADRs)
+          examples:
+          - information_technology
+        quote:
+          $ref: '#/components/schemas/PriceQuote'
+      type: object
+      required:
+      - symbol
+      - name
+      - exchange
+      - securityType
+      - sector
+      - quote
+      title: StockSummary
+    TrendingList:
+      properties:
+        sessionDate:
+          type: string
+          format: date
+          title: Sessiondate
+          description: Trading session the ranking refers to
+          examples:
+          - '2026-11-25'
+        stocks:
+          items:
+            $ref: '#/components/schemas/TrendingStock'
+          type: array
+          title: Stocks
+      type: object
+      required:
+      - sessionDate
+      - stocks
+      title: TrendingList
+    TrendingStock:
+      properties:
+        symbol:
+          type: string
+          pattern: ^[A-Z]{1,5}(\.[A-Z]{1,2})?$
+          title: Symbol
+          examples:
+          - AAPL
+        name:
+          type: string
+          title: Name
+          examples:
+          - Apple Inc.
+        exchange:
+          $ref: '#/components/schemas/Exchange'
+          examples:
+          - NASDAQ
+        securityType:
+          $ref: '#/components/schemas/SecurityType'
+          examples:
+          - common_stock
+        sector:
+          anyOf:
+          - $ref: '#/components/schemas/Sector'
+          - type: 'null'
+          description: null when the provider has no sector (some ADRs)
+          examples:
+          - information_technology
+        quote:
+          $ref: '#/components/schemas/PriceQuote'
+        rank:
+          type: integer
+          minimum: 1.0
+          title: Rank
+          description: 1 = largest absolute changePercent in the current or last session
+          examples:
+          - 1
+        dayVolume:
+          type: integer
+          minimum: 0.0
+          title: Dayvolume
+          description: Shares traded in the session so far, from LatestPrice
+          examples:
+          - 48210334
+      type: object
+      required:
+      - symbol
+      - name
+      - exchange
+      - securityType
+      - sector
+      - quote
+      - rank
+      - dayVolume
+      title: TrendingStock
+    Watchlist:
+      properties:
+        watchlistId:
+          type: string
+          format: uuid
+          title: Watchlistid
+          examples:
+          - 5b0c7e1a-8f2d-4c55-9a61-2f0d4b9e7c31
+        name:
+          type: string
+          title: Name
+          examples:
+          - My Watchlist
+        itemCount:
+          type: integer
+          maximum: 50.0
+          minimum: 0.0
+          title: Itemcount
+          description: 'Derived: number of WatchlistItems'
+          examples:
+          - 3
+        createdAt:
+          type: string
+          format: date-time
+          title: Createdat
+          examples:
+          - '2026-10-02T08:15:00Z'
+        items:
+          items:
+            $ref: '#/components/schemas/WatchlistItem'
+          type: array
+          title: Items
+          description: Newest addedAt first, symbol breaks ties. At most 50 items; no pagination
+      type: object
+      required:
+      - watchlistId
+      - name
+      - itemCount
+      - createdAt
+      - items
+      title: Watchlist
+    WatchlistItem:
+      properties:
+        symbol:
+          type: string
+          pattern: ^[A-Z]{1,5}(\.[A-Z]{1,2})?$
+          title: Symbol
+          examples:
+          - MSFT
+        name:
+          type: string
+          title: Name
+          examples:
+          - Microsoft Corporation
+        active:
+          type: boolean
+          title: Active
+          description: 'false: show ''Stock delistat la <delistedOn>'' with the last price'
+          examples:
+          - true
+        delistedOn:
+          anyOf:
+          - type: string
+            format: date
+          - type: 'null'
+          title: Delistedon
+          examples:
+          - null
+        addedAt:
+          type: string
+          format: date-time
+          title: Addedat
+          description: Set by the server when the item was first added
+          examples:
+          - '2026-11-25T15:03:12Z'
+        quote:
+          $ref: '#/components/schemas/PriceQuote'
+      type: object
+      required:
+      - symbol
+      - name
+      - active
+      - delistedOn
+      - addedAt
+      - quote
+      title: WatchlistItem
+    WatchlistList:
+      properties:
+        watchlists:
+          items:
+            $ref: '#/components/schemas/WatchlistSummary'
+          type: array
+          title: Watchlists
+        nextCursor:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Nextcursor
+          examples:
+          - null
+      type: object
+      required:
+      - watchlists
+      - nextCursor
+      title: WatchlistList
+    WatchlistSummary:
+      properties:
+        watchlistId:
+          type: string
+          format: uuid
+          title: Watchlistid
+          examples:
+          - 5b0c7e1a-8f2d-4c55-9a61-2f0d4b9e7c31
+        name:
+          type: string
+          title: Name
+          examples:
+          - My Watchlist
+        itemCount:
+          type: integer
+          maximum: 50.0
+          minimum: 0.0
+          title: Itemcount
+          description: 'Derived: number of WatchlistItems'
+          examples:
+          - 3
+        createdAt:
+          type: string
+          format: date-time
+          title: Createdat
+          examples:
+          - '2026-10-02T08:15:00Z'
+      type: object
+      required:
+      - watchlistId
+      - name
+      - itemCount
+      - createdAt
+      title: WatchlistSummary
+  securitySchemes:
+    bearerAuth:
+      type: http
+      description: Signed session token from the Dashboard identity service
+      scheme: bearer
+security:
+- bearerAuth: []
