@@ -1,0 +1,32 @@
+[project]
+name = "sprijin-acasa-api-contract"
+version = "1.0.0"
+description = "Sprijin Acasă API contract and data model (course project, section 5). Services are stubs; OpenAPI and the migration are generated from this source."
+requires-python = ">=3.12"
+dependencies = [
+    "alembic==1.*",
+    "fastapi==0.121.*",
+    "psycopg[binary]==3.*",
+    "pydantic==2.12.*",
+    "python-multipart==0.0.*",
+    "pyyaml==6.0.*",
+    "sqlalchemy==2.0.*",
+    "uvicorn==0.38.*",
+]
+
+[dependency-groups]
+bench = [
+    "faker>=38",
+]
+dev = [
+    "httpx>=0.28.1",
+    "pytest>=9.2.0",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+filterwarnings = ["ignore::DeprecationWarning:starlette.*"]
+
+[tool.pyright]
+venvPath = "."
+venv = ".venv"
